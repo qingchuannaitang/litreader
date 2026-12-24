@@ -8,7 +8,7 @@ permissions:
 
 concurrency:
   group: litreader-release-1.1.0
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   package:
@@ -19,7 +19,7 @@ jobs:
         include:
           - os: windows-latest
             platform: win
-          - os: macos-latest
+          - os: macos-15
             platform: mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40

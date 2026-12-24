@@ -99,7 +99,7 @@ def test_cached_translation_must_match_full_quote(tmp_path):
     idx = search.scan(tmp_path)
     assert len(find(idx, scope="translation")[0]) == 1
     assert len(find(idx, "MCI")[0]) == 2
-    next(tmp_path.glob("quote_translations/*.txt")).write_text(ZH.replace("8%", "10%"))
+    next(tmp_path.glob("quote_translations/*.txt")).write_text(ZH.replace("8%", "10%"), "utf-8")
     assert find(search.scan(tmp_path), "改善") == ([], 0)
 
 
@@ -131,7 +131,7 @@ def test_missing_digest_uses_legacy_full_hash(tmp_path):
     (pdf / "test.pdf").write_bytes(b"%PDF-1.4")
     digest = hashlib.sha256(b"%PDF-1.4").hexdigest()
     archive = tmp_path / "old.md"
-    archive.write_text(evidence.FACTS + "\n" + line())
+    archive.write_text(evidence.FACTS + "\n" + line(), "utf-8")
     H.save(tmp_path, 1, evidence=str(archive), pdf_sha_after=digest, identity={"attachment_key": "PDF00001"})
     hit = find(search.scan(tmp_path))[0][0]
     assert digest[:8] in hit.version.source

@@ -64,13 +64,13 @@ def test_revised_pdf_does_not_reuse_stale_crop(tmp_path):
 
     def linked(r):
         path = Path(r["receipt"]).parent / "figures.json"
-        rel = json.loads(path.read_text())["vault_paths"]["Fig1"][0]
-        assert rel in Path(r["note"]).read_text()
+        rel = json.loads(path.read_text("utf-8"))["vault_paths"]["Fig1"][0]
+        assert rel in Path(r["note"]).read_text("utf-8")
         return vault / rel
 
     old = read(tmp_path, cfg, Parsed(), ["y", ""])
     first = linked(old)
-    with Path(old["note"]).open("a") as out:
+    with Path(old["note"]).open("a", encoding="utf-8") as out:
         out.write("我的批注")
     original = Path(old["note"]).read_bytes()
     pdf = tmp_path / "revised.pdf"
@@ -95,7 +95,7 @@ def test_explicit_translation_cancel_preserves_usage(tmp_path):
     tx, calls = T.tr_reply()
     T.pick(cfg, tmp_path, tx, ("t", "1", "n"))
     assert len(calls) == 1
-    r = json.loads(next(cfg.data_dir.glob("jobs/*/receipt-*.json")).read_text())
+    r = json.loads(next(cfg.data_dir.glob("jobs/*/receipt-*.json")).read_text("utf-8"))
     assert r["actual"]["judge"]["in"] == 120 and not r["actual"]["judge"]["priced"]
     assert "题名翻译" in r["reason"] and "未上传" in r["reason"] and "未调用模型" not in r["reason"]
 
@@ -132,7 +132,7 @@ def test_long_pipeline_cost_and_progress(tmp_path):
     r = read(tmp_path, cfg, Parsed(extra=LONG), ["y", "y", ""], tx)
     assert len(writer) == r["extraction"]["chunks"] > 1
     assert r["actual"]["writer"]["in"] == len(writer) * 7
-    assert "分段结果" in Path(r["note"]).read_text()
+    assert "分段结果" in Path(r["note"]).read_text("utf-8")
     assert "[b206|p3|text]" in writer[-1]
 
 
@@ -153,7 +153,7 @@ def test_cancel_while_selecting_with_no_usage(tmp_path):
         return code, json.dumps(body).encode()
 
     ui, _ = T.pick(cfg, tmp_path, missing, ("t", "q"))
-    r = json.loads(next(cfg.data_dir.glob("jobs/*/receipt-*.json")).read_text())
+    r = json.loads(next(cfg.data_dir.glob("jobs/*/receipt-*.json")).read_text("utf-8"))
     assert "用量未知" in ui.text and "题名翻译" in r["reason"]
     assert r["actual"]["judge"]["usage_unknown"] and not r["actual"]["judge"]["priced"]
 
@@ -172,7 +172,7 @@ def test_failed_second_chunk_does_not_publish_partial_note(tmp_path):
 
     with pytest.raises(Stop, match="第 2/"):
         read(tmp_path, cfg, Parsed(extra=LONG), ["y", "y", ""], tx)
-    receipt = json.loads(next(cfg.data_dir.glob("jobs/*/receipt-*.json")).read_text())
+    receipt = json.loads(next(cfg.data_dir.glob("jobs/*/receipt-*.json")).read_text("utf-8"))
     assert receipt["actual"]["writer"]["in"] == 9 and not cfg.dry_run_root.exists()
     assert receipt["checkpoint"]["saved"]["writer"] == 1
     assert not list(cfg.data_dir.glob("jobs/*/checkpoints/*/writer-2.*.json"))

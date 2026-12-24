@@ -60,14 +60,14 @@ def test_resume_second_chunk_after_network_failure(tmp_path, cfg):
     files = list(cfg.data_dir.glob("jobs/*/checkpoints/*/*.json"))
     assert len(files) == 2
     for file in files:
-        s = file.read_text()
+        s = file.read_text("utf-8")
         assert "mock-key" not in s and "mock-token" not in s and "messages" not in s
     retry, fake = Model(), V.Parsed()
     result = V.read(tmp_path, cfg, fake, ["y", "y", ""], retry)
     assert not fake.calls and retry.calls[0] == "writer-2" and "writer-1" not in retry.calls
     assert result["checkpoint"]["reused"] == {"writer": 1, "study": 1}
     assert result["actual"]["writer"]["in"] == 13 * (cp["chunks"] - 1)
-    assert "分段结果" in Path(result["note"]).read_text()
+    assert "分段结果" in Path(result["note"]).read_text("utf-8")
     assert result["calibration"]["recorded"] == {}
     assert not any(r["can_resume"] for r in history.read(cfg.data_dir)[0])
 
@@ -130,9 +130,9 @@ def test_different_pdf_rejected_before_resuming(tmp_path, cfg):
 def test_corrupt_checkpoint_requires_new_consent(tmp_path, cfg):
     run = interrupted(tmp_path, cfg)
     path = next(cfg.data_dir.glob("jobs/*/checkpoints/*/writer-*.json"))
-    damaged = json.loads(path.read_text())
+    damaged = json.loads(path.read_text("utf-8"))
     damaged["data"]["text"] = "{}"
-    path.write_text(json.dumps(damaged))
+    path.write_text(json.dumps(damaged), "utf-8")
     tx = Model()
     with pytest.raises(realrun.Cancelled, match="取消重新调用"):
         resume(cfg, tmp_path, run, ["y", "", "n"], tx)
@@ -227,13 +227,13 @@ def test_interrupted_process_without_receipt(tmp_path, cfg):
 def test_damaged_extraction_requires_consent_before_upload(tmp_path, cfg):
     r = interrupted(tmp_path, cfg)
     old = next(cfg.data_dir.glob("jobs/*/mineru/extracted/*_content_list.json"))
-    old.write_text("[")
+    old.write_text("[", "utf-8")
     with pytest.raises(Stop, match="MinerU Token"):
         resume(cfg, tmp_path, r, [], Model(), {"DEEPSEEK_API_KEY": "fake"})
     fake = V.Parsed()
     with pytest.raises(realrun.Cancelled):
         V.read(tmp_path, cfg, fake, ["n"], Model())
-    assert not fake.calls and old.read_text() == "[" and not cfg.dry_run_root.exists()
+    assert not fake.calls and old.read_text("utf-8") == "[" and not cfg.dry_run_root.exists()
 
 
 def test_history_window_to_resumed_note(tmp_path, cfg):
