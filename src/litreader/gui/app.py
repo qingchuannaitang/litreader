@@ -15,8 +15,13 @@ from ..errors import LitError
 from . import avatar as av
 from . import bridge, runner, theme
 from .about import FeedbackPopover, UpdateBar, UpdateModel
+from .batch_page import BatchPage
+from .batch_controller import BatchController
+from .evidence_search_page import EvidenceSearchPage
+from .favorites_page import FavoritesPage
 from .flow import FlowPage
 from .home import HomePage
+from .history_page import HistoryPage
 from .models_page import ModelsPage
 from .prefs import Prefs
 from .result import ResultPage
@@ -25,6 +30,8 @@ from .settings_page import SettingsPage
 from .widgets import Segmented, button, label, set_icon
 
 NAV = [("home", "主页", "house"), ("flow", "精读流程", "book-open-check"), ("result", "结果页", "file-text"),
+       ("history", "精读历史库", "clock"), ("search", "证据搜索", "file-search"),
+       ("favorites", "证据收藏", "notebook-pen"), ("tasks", "任务中心", "list-checks"),
        ("models", "模型设置", "cpu"), ("library", "模板库 && 项目库", "library-big"), ("settings", "基础设置", "settings")]
 
 
@@ -53,6 +60,7 @@ class MainWindow(QMainWindow):
         self.prefs = Prefs(data_dir or (self.cfg.data_dir if self.cfg else appconfig.default_data_dir()))
         self.updates = UpdateModel(self.prefs, getter=update_getter)
         self.worker = self.thread = None
+        self._in_flight = self._closing = False
         self.last_result = None
         self.tray = None
         self.setWindowTitle("Litreader")
@@ -80,6 +88,13 @@ class MainWindow(QMainWindow):
         self.home = HomePage()
         self.flow = FlowPage()
         self.result = ResultPage()
+        self.history = HistoryPage(self.result.opener)
+        self.history.open_run.connect(self._open_history)
+        self.search = EvidenceSearchPage(self.result.opener)
+        self.search.open_hit.connect(self._open_hit)
+        self.result.drawer.ev_card.translated.connect(self._translation_saved)
+        self.favorites = FavoritesPage(self.result.opener)
+        self.tasks = BatchPage()
         self.models = ModelsPage(self.cfg, models_transport)
         self.library = LibraryPage(self.cfg, self.cfg_error)
         self.settings = SettingsPage(self.cfg, self.prefs, self.cfg_error, zotero_detect=zotero_detect,
@@ -87,7 +102,8 @@ class MainWindow(QMainWindow):
                                      cfg_path=self.cfg_path)
         self.settings.zotero.saved.connect(lambda _b: self._reload_cfg())
         self.settings.obsidian.saved.connect(lambda _b: self._reload_cfg())
-        self.pages = {"home": self.home, "flow": self.flow, "result": self.result, "models": self.models,
+        self.pages = {"home": self.home, "flow": self.flow, "result": self.result, "history": self.history,
+                      "search": self.search, "favorites": self.favorites, "tasks": self.tasks, "models": self.models,
                       "library": self.library, "settings": self.settings}
         for k, *_ in NAV:
             self.stack.addWidget(self.pages[k])
@@ -95,13 +111,14 @@ class MainWindow(QMainWindow):
         self.result.go_home.connect(self.new_reading)
 
         self.home.submitted.connect(self.start_run)
-        self.home.batch.connect(self.start_batch)
-        self.queue: list[str] = []
-        self.batch_info: dict | None = None
+        self.batches = BatchController(self)
+        self.home.batch.connect(self._submit_batch)
+        self.history.resume_run.connect(self.batches.resume_history)
         self.home.open_recent.connect(lambda r: (self.result.load(r, cfg=self.cfg, just=False), self.go("result")))
         self.flow.answered.connect(self._answer)
         self.flow.cancel_requested.connect(self.cancel_run)
-        self.flow.rerun_requested.connect(lambda t: t and self.start_run(t))
+        self.flow.rerun_requested.connect(lambda t: self.go("tasks") if not self.flow.batch_link.isHidden()
+                                          else t and self.start_run(t))
         self.flow.edit_requested.connect(self.edit_instruction)
         self.flow.show_result.connect(lambda: self.go("result"))
         self.settings.avatar_changed.connect(self.refresh_avatar)
@@ -129,8 +146,8 @@ class MainWindow(QMainWindow):
         side.setObjectName("Sidebar")
         side.setFixedWidth(232)
         v = QVBoxLayout(side)
-        v.setContentsMargins(14, 22, 14, 16)
-        v.setSpacing(4)
+        v.setContentsMargins(14, 16, 14, 12)
+        v.setSpacing(2)
         self.avatar_btn = QPushButton()
         self.avatar_btn.setFlat(True)
         self.avatar_btn.setCursor(Qt.PointingHandCursor)
@@ -149,11 +166,11 @@ class MainWindow(QMainWindow):
         sub.setObjectName("AppSub")
         sub.setAlignment(Qt.AlignCenter)
         v.addWidget(sub)
-        v.addSpacing(16)
+        v.addSpacing(10)
         nb = button("  新的精读", "new", self.new_reading, f"回到主页开始新的一篇（{shortcut('N')}）", icon="plus")
         theme.shadow(nb)
         v.addWidget(nb)
-        v.addSpacing(12)
+        v.addSpacing(8)
         self.nav = {}
         grp = QButtonGroup(self)
         grp.setExclusive(True)
@@ -251,6 +268,26 @@ class MainWindow(QMainWindow):
     def go(self, key: str):
         self.stack.setCurrentWidget(self.pages[key])
         self.nav[key].setChecked(True)
+        if key == "search":
+            self.search.activate(self.cfg)
+        if key == "favorites":
+            self.favorites.activate(self.cfg)
+        if key == "tasks":
+            self.batches.refresh()
+        if key == "history":
+            self.history.activate(self.cfg)
+
+    def _translation_saved(self, *_):
+        self.search.dirty = True
+
+    def _open_hit(self, hit):
+        self._open_history(hit.version.run, "evidence")
+        self.result.drawer.ev_card.load(hit.version.run, self.cfg, focus=hit.entry)
+
+    def _open_history(self, run, tab):
+        self.result.load(run, cfg=self.cfg, just=False)
+        self.go("result")
+        self.result.open_drawer(self.result.r, tab)
 
     def is_dark(self) -> bool:
         a = self.prefs.get("appearance")
@@ -287,6 +324,8 @@ class MainWindow(QMainWindow):
             self.cfg = appconfig.load(self.config)
             self.cfg_error = None
             self.home.set_banner(None)
+            if not self.batches.busy:
+                self.batches.reload()
         except LitError as e:
             self.cfg_error = str(e)
 
@@ -304,9 +343,15 @@ class MainWindow(QMainWindow):
             self.refresh_avatar()
 
     def refresh_recent(self):
+        self.history.dirty = self.search.dirty = True
+        if self.stack.currentWidget() is self.search:
+            self.search.activate(self.cfg)
+        if self.stack.currentWidget() is self.history:
+            self.history.activate(self.cfg)
         d = self.cfg.data_dir if self.cfg else None
         self.home.set_recent(runner.dedup_papers(runner.recent_receipts(d, limit=500)) if d else [])
         if d:
+            self.result.cfg = self.cfg
             self.result.refresh_list(d)
         self.refresh_status()
 
@@ -324,7 +369,7 @@ class MainWindow(QMainWindow):
     # ---------- running ----------
     @property
     def running(self) -> bool:
-        return self.thread is not None and self.thread.isRunning()
+        return self._in_flight or (self.thread is not None and self.thread.isRunning())
 
     def edit_instruction(self, text: str):
         """G8-2: back to home with the failed instruction prefilled for editing."""
@@ -337,8 +382,8 @@ class MainWindow(QMainWindow):
         if not self.running:
             self.home.input.setFocus()
 
-    def start_run(self, text: str):
-        if self.running:
+    def start_run(self, text: str, *, resume_from=None, batch_item=None):
+        if self.running or (self.batches.busy and batch_item is None):
             QMessageBox.information(self, "正在精读", "一次只精读一篇：请等当前这篇完成或先取消。")
             self.go("flow")
             return
@@ -351,70 +396,37 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "还不能开始", str(e))
                 return
         cfg = self.cfg if self._fixed_cfg else None   # None: reload config + models.toml for every run
-        kw = self.run_kwargs
+        kw = dict(self.run_kwargs)
+        if resume_from:
+            kw["resume_from"] = resume_from
+        self.flow.batch_link.setVisible(batch_item is not None)
+        if batch_item is not None:
+            kw.update(batch_task=batch_item.id, batch_attempt=batch_item.attempts[-1].id)
+            try:
+                cfg = self.cfg if self._fixed_cfg else appconfig.load(self.config)
+            except LitError:
+                return False
+            if cfg.data_dir != self.batches.batch.data_dir:
+                return False
         self.worker = bridge.RunWorker(lambda ui: runner.run_text(text, ui, self.config, cfg=cfg, **kw))
         self.worker.event.connect(self._on_event)
         self.worker.finished.connect(self._on_finished)
         self.flow.start(text)
         self.go("flow")
+        self._in_flight = True
         self.thread = bridge.start(self.worker, self)
-
-    # ---------- G7-10 篇数 > 1: sequential queue of single-paper runs ----------
-    def start_batch(self, cmds: list[str], confirm=None) -> bool:
-        cmds = [c for c in cmds if c.strip()]
-        if len(cmds) <= 1:
-            if cmds:
-                self.start_run(cmds[0])
-            return bool(cmds)
-        if self.running:
-            QMessageBox.information(self, "正在精读", "请等当前这篇完成或先取消，再开始一批。")
-            return False
-        ask = confirm or (lambda: QMessageBox.question(
-            self, f"按顺序精读 {len(cmds)} 篇？",
-            "将一篇接一篇地精读（不会并行）：\n" + "\n".join(f"{i}. {c[:60]}" for i, c in enumerate(cmds, 1)) +
-            "\n\n每一篇开始前都会单独显示费用估算并等你确认；任何一篇取消或出错，后面的不再自动开始。"
-            "全部结束后显示合计实际费用。") == QMessageBox.Yes)
-        if not ask():
-            return False
-        self.batch_info = {"total": len(cmds), "done": 0, "cost": 0.0, "priced": True, "notes": []}
-        self.queue = list(cmds[1:])
-        self.start_run(cmds[0])
-        self._batch_say()
         return True
 
-    def _start_next(self, cmd: str):
-        if self.running:                      # the worker thread is still winding down
-            QTimer.singleShot(50, lambda: self._start_next(cmd))
-            return
-        self.start_run(cmd)
-        self._batch_say()
+    @property
+    def batch_info(self):
+        return self.batches.batch if self.batches.busy else None
 
-    def _batch_say(self):
-        b = self.batch_info
-        if b:
-            self.flow.append(f"📚 批量精读：第 {b['done'] + 1} / {b['total']} 篇")
+    def _submit_batch(self, commands):
+        if self.start_batch(commands):
+            self.home.input.clear()
 
-    def _batch_after(self, res: dict):
-        b = self.batch_info
-        if not b:
-            return
-        r = (res.get("result") or {})
-        rc = r.get("receipt") or {}
-        ok = res.get("status") == "ok" and r.get("kind") == "paper" and rc.get("status") == "DRY_RUN_COMPLETE"
-        if ok:
-            b["done"] += 1
-            for a in (rc.get("actual") or {}).values():
-                b["cost"] += float(a.get("cost") or 0)
-                b["priced"] = b["priced"] and a.get("priced", True)
-        if ok and self.queue:
-            nxt = self.queue.pop(0)
-            self._start_next(nxt)
-            return
-        left = len(self.queue)
-        cost = f"合计实际费用约 ¥{b['cost']:.2f}" + ("" if b["priced"] else "（部分模型未定价，未计入）")
-        self.flow.append(f"📚 批量精读结束：完成 {b['done']} / {b['total']} 篇；{cost}"
-                         + (f"；因中断，剩余 {left} 篇未开始" if left else ""))
-        self.queue, self.batch_info = [], None
+    def start_batch(self, cmds: list[str], confirm=None) -> bool:
+        return self.batches.start(cmds, confirm)
 
     def _answer(self, rid: str, choice: str):
         if self.worker:
@@ -427,12 +439,14 @@ class MainWindow(QMainWindow):
 
     def _on_event(self, ev):
         self.flow.on_event(ev)
+        self.batches.event(ev)
         if ev.type == "decision_request":
             self.notify("decision", "Litreader · 需要你决定", ev["prompt"].strip().split("\n")[0][:80])
         elif ev.type == "error":
             self.notify("error", "Litreader · 已停止", ev["message"][:120])
 
     def _on_finished(self, res: dict):
+        self._in_flight = False
         self.flow.finished(res)
         self.refresh_recent()          # stopped / cancelled runs are listed too (G6)
         if res.get("status") == "ok" and (res.get("result") or {}).get("kind") == "paper":
@@ -440,7 +454,7 @@ class MainWindow(QMainWindow):
             self.last_result = rc
             self.result.load(rc, cfg=self.cfg)
             self.notify("done", "Litreader · 精读完成", rc.get("note", "")[-80:])
-        self._batch_after(res)
+        self.batches.after(res)
 
     def notify(self, kind: str, title: str, text: str):
         """Only when the window is not in front; master + per-event toggles (plan A: QSystemTrayIcon)."""
@@ -457,14 +471,27 @@ class MainWindow(QMainWindow):
         self.tray.showMessage(title, text, self.windowIcon(), 8000)
 
     def closeEvent(self, e):
+        if self._closing and self.running:
+            e.ignore()
+            QTimer.singleShot(100, self.close)
+            return
         if self.running:
             r = QMessageBox.question(self, "正在精读，确定退出？",
-                                     "已调用模型消耗的 token 不会退回；未完成的笔记不会写入 Obsidian。解析缓存会保留，下次不再上传。")
+                                     "已发出的请求可能计费。已保存的断点会保留，续读时会核验解析缓存。")
             if r != QMessageBox.Yes:
                 e.ignore()
                 return
-            self.worker.cancel()
-            self.thread.wait(3000)
+            if self.batches.busy:
+                self.batches.action("pause")
+            if self.running:
+                self._closing = True
+                self.worker.cancel()
+                self.flow.append("正在等待当前步骤结束，保存任务后自动退出。")
+                e.ignore()
+                QTimer.singleShot(150, self.close)
+                return
+        if self.batches.busy:
+            self.batches.action("pause")
         e.accept()
 
 

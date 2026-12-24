@@ -47,13 +47,13 @@ def clean_name(raw: str, existing: list[str]) -> tuple[str | None, str]:
     return name, ""
 
 
-def suggest(existing: list[str], title: str, summary: str, keywords: list[str], chain, transport, env) -> dict:
+def suggest(existing: list[str], title: str, summary: str, keywords: list[str], chain, transport, env, invoke=None) -> dict:
     """Returns {choice, folder, reason, usage, provider, status}. Invalid answers fall back to a safe proposal."""
     info: dict = {"status": "OK"}
     user = json.dumps({"已有文件夹": existing, "论文题名": title, "要点": summary[:600], "关键词": keywords[:12]},
                       ensure_ascii=False)
     try:
-        r = run_chain(chain, [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}], transport, env)
+        r = (invoke or run_chain)(chain, [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}], transport, env)
         info.update(usage=r.usage, provider=r.provider_used, model=r.model_used)
         d = loads_lenient(r.text)
         choice, folder, reason = d.get("choice"), str(d.get("folder") or "").strip(), str(d.get("reason") or "")

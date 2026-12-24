@@ -23,10 +23,10 @@ ZOTERO_RO_TIP = ("Zotero 只读：Litreader 只通过本地接口读取条目和
 
 
 def split_batch(text: str, n: int) -> list[str]:
-    """篇数 = n > 1: one command per non-empty line (max n). A single line with n > 1 is refused by the caller."""
+    """Keep every non-empty command so the caller can flag overflow without dropping a paper."""
     if n <= 1:
         return [text.strip()] if text.strip() else []
-    return [x.strip() for x in text.splitlines() if x.strip()][:n]
+    return [x.strip() for x in text.splitlines() if x.strip()]
 
 
 def rows_fit(avail_px: int, row_h: int = ROW_H) -> int:
@@ -267,6 +267,10 @@ class HomePage(QWidget):
         self.input.returnPressed.connect(self._submit)
         self.input.textChanged.connect(self._sync_send)
         bl.addWidget(self.input)
+        self.overflow = label("", "sub")
+        self.overflow.hide()
+        self.input.textChanged.connect(self.overflow.hide)
+        bl.addWidget(self.overflow)
         self.send = button("", "send", self._submit, "开始精读（回车；Shift+回车换行）")
         set_icon(self.send, "arrow-up", "on_accent", 20)
         self.send.setEnabled(False)
@@ -276,6 +280,7 @@ class HomePage(QWidget):
             self.count.addItem(t, n)
         self.count.setToolTip("篇数：多于 1 篇时，每行写一篇；会按顺序逐篇精读（每篇单独确认费用），开始前显示总篇数")
         self.count.currentIndexChanged.connect(self._count_changed)
+        self.count.currentIndexChanged.connect(self.overflow.hide)
         self.lock = QWidget()
         lk = QHBoxLayout(self.lock)
         lk.setContentsMargins(4, 0, 4, 0)
@@ -348,7 +353,12 @@ class HomePage(QWidget):
         n = self.batch_n()
         if n > 1:
             cmds = split_batch(t, n)
+            if len(cmds) > n:
+                self.overflow.setText(f"共 {len(cmds)} 行，超过所选的 {n} 篇。请调高篇数或分批提交，输入已保留。")
+                self.overflow.show()
+                return
             self.batch.emit(cmds)
+            return  # The window clears the input only after accepting this batch.
         else:
             self.submitted.emit(t)
         self.input.clear()

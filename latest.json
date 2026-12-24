@@ -1,10 +1,10 @@
 {
-  "version": "1.0.4",
-  "notes": "v1.0.4：首个 Windows 版；首次启动自动生成配置文件；按平台显示界面文字与路径",
+  "version": "1.0.5",
+  "notes": "v1.0.5：按 PDF 版本保存图表，候选题名按需翻译，长文可确认后分段精读",
   "download_url": "https://github.com/qingchuannaitang/litreader/releases/latest",
   "qq_group": "1126184965",
   "downloads": {
-    "mac": "https://github.com/qingchuannaitang/litreader/releases/download/v1.0.4/Litreader-1.0.4-mac.zip",
-    "win": "https://github.com/qingchuannaitang/litreader/releases/download/v1.0.4/Litreader-1.0.4-win.zip"
+    "mac": "https://github.com/qingchuannaitang/litreader/releases/download/v1.0.5/Litreader-1.0.5-mac.zip",
+    "win": "https://github.com/qingchuannaitang/litreader/releases/download/v1.0.5/Litreader-1.0.5-win.zip"
   }
 }

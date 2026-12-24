@@ -21,7 +21,7 @@ DOC = """
 {
  "meta": {字段名: {"value": str|null, "context": 原文逐字片段|null, "block_id": str|null, "physical_page": int|null, "label": "PAPER"|"UNKNOWN"}}，字段为 META_FIELDS；原文没有英文原题时 title_en 必须 UNKNOWN,
  "topic": 中文主题分类（≤10字）, "tags": [≤5 个中文标签],
- "facts": [{"field": 英文短字段名, "value": 原文逐字短片段, "context": 含 value 的原文逐字连续片段(≤200字), "block_id": str, "physical_page": int, "label": "PAPER"|"UNKNOWN"}]  (关键数字/分母/设计/结论，10–25 条，每个 field 只出现一次),
+ "facts": [{"field": 英文短字段名, "value": 原文逐字短片段, "context": 含 value 的原文逐字连续片段(≤200字), "context_zh": 仅英文 context 提供忠实中文译文（保留否定、限定、数字、符号、单位和缩写，原文不变，无法翻译则省略）, "block_id": str, "physical_page": int, "label": "PAPER"|"UNKNOWN"}]  (关键数字/分母/设计/结论，10–25 条，每个 field 只出现一次),
  "three_minute": {"what": 陈述, "how": 陈述, "key_result": 陈述(PAPER), "value": 陈述(INFERENCE，通用科研价值，因无关联课题), "caution": 陈述},
  "one_liner": 陈述(INFERENCE，最值得长期记住的一句话),
  "sections": {

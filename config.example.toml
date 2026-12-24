@@ -32,8 +32,8 @@ dir = "模板库"
 selection = "confirm"
 
 [candidates]
-# 选论文时：英文题名（且 Zotero“其他”里没有中文题名）自动机翻成中文，标“（机翻）”。一次批量小调用，结果缓存在
-# [app] data_dir/title_translations.json，同一篇不会重复翻译；从不写回 Zotero。失败或没网时只显示英文。
+# 先显示 Zotero 译名和本地缓存。启用后可手动请求题名翻译（可能收费），不会自动发送题名。
+# 缓存保存在 [app] data_dir/title_translations.json，不写回 Zotero。false 关闭翻译选项及机翻缓存。
 translate_titles = true
 translate_with = "交叉核对"   # 或 "主笔"
 

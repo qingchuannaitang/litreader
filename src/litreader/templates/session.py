@@ -108,10 +108,14 @@ def resolve_request(pool: list[dict], text: str | None) -> tuple[str | None, str
 
 def prepare(cfg, ui, blocks, *, title: str, zotero_tags: list[str], chain, transport, env, requested: str | None,
             ask_always: bool = False, runs: list | None = None, project_id: str | None = None,
-            project_title: str | None = None) -> Frozen:
+            project_title: str | None = None, session=None) -> Frozen:
     reg = registry_for(cfg)
     snap = refresh_or_current(reg, ui)
-    study = cls.classify(blocks, title=title, zotero_tags=zotero_tags, chain=chain, transport=transport, env=env)
+    step = session.step("study") if session else None
+    study = cls.classify(blocks, title=title, zotero_tags=zotero_tags, chain=chain, transport=transport, env=env,
+                         invoke=step)
+    if step and study.get("run"):
+        step.finish(study["run"], study["source"] == "llm" and bool(study.get("quote")))
     if runs is not None and study.get("run"):
         runs.append(study["run"])
     pool = sel.mains(reg, snap)

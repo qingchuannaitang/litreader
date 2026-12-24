@@ -24,7 +24,7 @@ def app():
 
 
 def test_split_and_fit():
-    assert H.split_batch("a\n\n b \nc\nd", 3) == ["a", "b", "c"]
+    assert H.split_batch("a\n\n b \nc\nd", 3) == ["a", "b", "c", "d"]
     assert H.split_batch(" one ", 1) == ["one"]
     assert H.rows_fit(64 * 7 + 10) == 7 and H.rows_fit(5) == 1
 
@@ -40,7 +40,10 @@ def test_home_chips_and_lock(app):
     hp.count.setCurrentIndex(1)
     hp.input.setText("精读 A\n精读 B\n精读 C")
     hp._submit()
-    assert got == [["精读 A", "精读 B"]]
+    assert not got and "共 3 行" in hp.overflow.text() and "精读 C" in hp.input.text()
+    hp.count.setCurrentIndex(2)
+    hp._submit()
+    assert got == [["精读 A", "精读 B", "精读 C"]]
     assert not hp.findChildren(QScrollArea)                     # no vertical scroll on the home page
 
 
@@ -83,7 +86,7 @@ def test_batch_queue_runs_sequentially(app, tmp_path, kr, monkeypatch):
     win.show()
     starts = []
     real = win.start_run
-    win.start_run = lambda t: (starts.append(t), real(t))
+    win.start_run = lambda t, **kw: (starts.append(t), real(t, **kw))[1]
     assert win.start_batch([TEXT, TEXT], confirm=lambda: True)
     kinds = []
     spin(app, lambda: (answer_like_user(win, kinds), win.batch_info is None and not win.running)[1], 60)

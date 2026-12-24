@@ -139,6 +139,7 @@ QMainWindow, #Main, #Page, #PageBody, QScrollArea, QScrollArea > QWidget > QWidg
 #Sidebar {{ background: {p['side']}; border: none; }}
 #AppName {{ font-size: 17px; font-weight: 700; }}
 #AppSub {{ color: {p['muted']}; font-size: {f['tiny']}px; }}
+QWidget#ComparisonRows, QWidget#HistoryRuns {{ background: {p['panel']}; }}
 QLabel {{ background: transparent; }}
 QLabel[role="h1"] {{ font-size: {f['h1']}px; font-weight: 600; }}
 QLabel[role="h2"] {{ font-size: {f['h2']}px; font-weight: 600; }}
@@ -212,7 +213,7 @@ QPushButton[role="choice_primary"] {{ padding: 0; border-radius: 15px; backgroun
 QPushButton[role="choice_primary"]:hover {{ background: {p['accent']}; border-color: {g1}; }}
 QPushButton[role="new"] {{ background: {p['panel']}; border: none; border-radius: 16px; padding: 11px 16px; font-weight: 600; text-align: left; }}
 QPushButton[role="new"]:hover {{ background: {p['panel']}; }}
-QPushButton[role="nav"] {{ background: transparent; border: none; border-radius: {r['nav']}px; padding: 9px 14px; text-align: left; }}
+QPushButton[role="nav"] {{ background: transparent; border: none; border-radius: {r['nav']}px; padding: 7px 14px; text-align: left; }}
 QPushButton[role="nav"]:hover {{ background: {p['hover']}; }}
 QPushButton[role="nav"]:checked {{ background: {p['accent_soft']}; color: {p['accent']}; font-weight: 600; }}
 QPushButton[role="send"] {{ background: {p['accent']}; border: none; border-radius: 20px; min-width: 40px; min-height: 40px;
@@ -229,9 +230,9 @@ QPushButton[role="dashed"] {{ background: transparent; border: 1.5px dashed {p['
 QPushButton[role="dashed"]:hover {{ border-color: {p['accent']}; color: {p['accent']}; background: transparent; }}
 QPushButton[role="row"] {{ background: transparent; border: none; border-radius: 12px; padding: 0; text-align: left; }}
 QPushButton[role="row"]:hover {{ background: {p['hover']}; }}
-QLineEdit, QComboBox, QDoubleSpinBox {{ background: {p['field']}; border: 1px solid {p['line']}; border-radius: {r['field']}px;
+QLineEdit, QComboBox, QDoubleSpinBox, QPlainTextEdit[role="annotation"] {{ background: {p['field']}; border: 1px solid {p['line']}; border-radius: {r['field']}px;
     padding: 7px 12px; selection-background-color: {p['accent_soft']}; selection-color: {p['text']}; min-height: 20px; }}
-QLineEdit:focus, QComboBox:focus {{ border: 1px solid {p['accent']}; }}
+QLineEdit:focus, QComboBox:focus, QPlainTextEdit[role="annotation"]:focus {{ border: 1px solid {p['accent']}; }}
 QLineEdit:disabled {{ color: {p['muted']}; }}
 QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 26px; border: none; }}
 QComboBox::down-arrow {{ image: url({_chevron(p['muted'])}); width: 14px; height: 14px; }}

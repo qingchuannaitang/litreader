@@ -969,6 +969,12 @@ def render_evidence(v2, *, raw, blocks, manifest, attachment_key, title, runs, v
         item = r["item"]
         summ = item.get("text") or item.get("value") or item.get("title") or json.dumps(item, ensure_ascii=False) if isinstance(item, dict) else str(item)
         L.append(f"| {r['where']} | {esc(r['reason'])} | {esc(str(summ)[:120])} |")
+    for record in v2.rejected:
+        if record["reason"] != "分段结果不同，待核对":
+            continue
+        f = record["item"]
+        if f.get("block_id") and f.get("physical_page") and f.get("context"):
+            L.append(f"| {esc(record['where'])} | 分段原文 {c.links([f['block_id']])} | {esc(f['context'])} |")
     L += ["", "## UNKNOWN 登记", "", "按影响排序（结论 3 / 临床适用 2 / 复现 1，可叠加；元数据 0）。", ""]
     n_res = sum(1 for u in v2.unknowns if u.get("resolved_by"))
     if n_res:

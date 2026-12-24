@@ -6,21 +6,26 @@ import json
 import re
 from pathlib import Path
 
-from .. import appconfig, realrun
+from .. import appconfig, checkpoints, realrun
 from ..events import BusUI
+from ..errors import Stop
 
 
 def run_text(text: str, ui: BusUI, config: str | None = None, cfg=None, **kw) -> dict:
     """Run one natural-language command through the event bus. Returns {"kind": "paper", "receipt": …} or
     {"kind": "other", "code": int} for template-refresh / project commands (they never run a paper)."""
     from ..cli import REFRESH_RE
-    if re.search(REFRESH_RE, text):
+    if kw.get("batch_attempt"):
+        from ..cli_project import nl_match
+        if re.search(REFRESH_RE, text) or nl_match(text):
+            raise Stop("批量清单只接收论文精读指令，请单独处理模板或课题命令。")
+    if not kw.get("resume_from") and re.search(REFRESH_RE, text):
         from types import SimpleNamespace
         from ..cli_templates import cmd_templates
         return {"kind": "other", "code": cmd_templates(SimpleNamespace(action="refresh", config=config, ai=False))}
     cfg = cfg or appconfig.load(config)
     from ..cli_project import nl_match, run_nl
-    if nl_match(text):
+    if not kw.get("resume_from") and nl_match(text):
         return {"kind": "other", "code": run_nl(cfg, text, ui, transport=kw.get("llm_tx"), env=kw.get("env"))}
     return {"kind": "paper", "receipt": realrun.run(cfg, text, ui, **kw)}
 
@@ -36,9 +41,12 @@ _FM_ZH = {"中文标题": "title_zh", "英文标题": "title_en", "作者": "aut
 def _front_matter(note: str | None) -> dict:
     """Older receipts have no `paper` block: read the few metadata keys from the note's YAML front matter."""
     out: dict = {}
+    if not note:
+        return out
     try:
-        head = Path(note).read_text("utf-8")[:6000] if note else ""
-    except OSError:
+        with Path(note).open(encoding="utf-8-sig") as stream:
+            head = stream.read(6000)
+    except (OSError, ValueError):
         return out
     m = FM_RE.match(head)
     for line in (m.group(0).splitlines() if m else []):
@@ -65,8 +73,9 @@ def paper_row(r: dict) -> dict:
     if not author and fm.get("authors"):
         first = re.split(r"[,，;；]| 等", fm["authors"])[0].strip()
         author = first.split()[-1] if " " in first else first
-    key = p.get("item_key") or fm.get("parent_item_key") or ((r.get("identity") or {}).get("parent_key"))
-    meta = " · ".join(x for x in (" ".join(x for x in (author, p.get("year") or fm.get("year") or "") if x),
+    key = p.get("item_key") or (r.get("identity") or {}).get("parent_key") or fm.get("parent_item_key")
+    year = str(p.get("year") or fm.get("year") or "")
+    meta = " · ".join(x for x in (" ".join(x for x in (author, year) if x),
                                     p.get("journal") or fm.get("journal") or "", f"条目 {key}" if key else "") if x)
     st = r.get("status") or ""
     text, kind = STATUS.get(st, (st or "?", "gray"))
@@ -76,33 +85,68 @@ def paper_row(r: dict) -> dict:
     elif st == "CANCELLED" and WHERE.get(r.get("stopped_at") or ""):
         text = f"已取消（{WHERE[r['stopped_at']]}）"
     return {"title": title, "meta": meta, "status": text, "status_kind": kind,
+            "year": year, "item_key": key, "author": author, "title_en": p.get("title_en") or fm.get("title_en"),
             "topic": (r.get("topic") or {}).get("folder") if isinstance(r.get("topic"), dict) else r.get("topic"),
             "date": (r.get("finished") or r.get("started") or "")[:10], "e_level": el,
             "e_kind": "stop" if el in ("E0", "E1") else "acc"}
 
 
-def recent_receipts(data_dir: Path, limit: int = 8) -> list[dict]:
-    """Recent runs, newest first, from receipt-*.json in the job folders (finished, stopped and cancelled; a receipt
-    never contains a key or paper text)."""
+def _summary(path: Path) -> dict:
+    r = json.loads(path.read_text("utf-8-sig"))
+    if not isinstance(r, dict) or r.get("status") not in STATUS:
+        raise ValueError("unknown receipt")
+    for key in ("paper", "identity", "project", "extraction", "estimate", "actual"):
+        if r.get(key) is not None and not isinstance(r[key], dict):
+            raise ValueError(key)
+    for key in ("note", "evidence", "finished", "started", "reason", "query"):
+        if r.get(key) is not None and not isinstance(r[key], str):
+            raise ValueError(key)
+    row = paper_row(r)
+    project = r.get("project") or {}
+    identity = r.get("identity") or {}
+    for field in (row["title"], row["title_en"], row["item_key"], row["topic"], row["e_level"],
+                  project.get("project_title"), project.get("project_id"), identity.get("library"),
+                  identity.get("pdf_sha256"), (r.get("paper") or {}).get("first_author")):
+        if field is not None and not isinstance(field, str):
+            raise ValueError("invalid metadata")
+    checkpoint = r.get("checkpoint") or {}
+    if not isinstance(checkpoint, dict) or any(
+            not isinstance(checkpoint.get(k, {}), dict) or
+            any(type(v) is not int or v < 0 for v in checkpoint.get(k, {}).values())
+            for k in ("saved", "called", "reused")) or type(checkpoint.get("chunks", 0)) is not int:
+        checkpoint = {}
+    can_resume = False
+    if (r["status"] != "DRY_RUN_COMPLETE" and checkpoint.get("id")
+            and isinstance(r.get("command"), str) and r.get("query") and identity.get("pdf_sha256")):
+        try:
+            can_resume = bool(checkpoints.pending(path.parent, checkpoint["id"]))
+        except (Stop, OSError):
+            pass
+    return {"checkpoint": checkpoint, "can_resume": can_resume, "command": r.get("command"),
+            "batch_task": r.get("batch_task"), "batch_attempt": r.get("batch_attempt"),
+            "pdf_sha_after": r.get("pdf_sha_after") if isinstance(r.get("pdf_sha_after"), str) else None,
+            "receipt": str(path), "status_code": r["status"], "note": r.get("note"), "evidence": r.get("evidence"),
+            "query": r.get("query"), "topic": row["topic"], "finished": r.get("finished"), "started": r.get("started"),
+            "e_level": row["e_level"], "actual": r.get("actual") or {}, "estimate": r.get("estimate") or {},
+            "paper": r.get("paper") or {}, "reason": r.get("reason"), "identity": identity,
+            "stopped_at": r.get("stopped_at"), "row": row, "project_title": project.get("project_title"),
+            "project_id": project.get("project_id"), "project_version": project.get("project_version")}
+
+
+def recent_receipts(data_dir: Path, limit: int | None = 8, *, skipped=None) -> list[dict]:
+    """Newest receipts first. The history page requests all runs in a background worker."""
     out = []
     jobs = Path(data_dir) / "jobs"
     if not jobs.is_dir():
         return out
-    for p in sorted(jobs.glob("*/receipt-*.json"), key=lambda p: p.name.split("receipt-", 1)[1], reverse=True):
+    for p in sorted(jobs.glob("*/receipt-*.json"), key=lambda p: p.name, reverse=True):
         try:
-            r = json.loads(p.read_text("utf-8"))
-        except (OSError, ValueError):
+            out.append(_summary(p))
+        except (OSError, ValueError, TypeError, AttributeError):
+            if skipped is not None:
+                skipped.append(p)
             continue
-        if not isinstance(r, dict) or r.get("status") not in STATUS:
-            continue
-        row = {"receipt": str(p), "status_code": r["status"], "note": r.get("note"), "evidence": r.get("evidence"),
-               "query": r.get("query"), "topic": (r.get("topic") or {}).get("folder"), "finished": r.get("finished"),
-               "e_level": (r.get("extraction") or {}).get("level"), "actual": r.get("actual") or {},
-               "estimate": r.get("estimate") or {}, "paper": r.get("paper") or {}, "reason": r.get("reason"),
-               "identity": r.get("identity") or {}, "stopped_at": r.get("stopped_at")}
-        row["row"] = paper_row(r)
-        out.append(row)
-        if len(out) >= limit:
+        if limit is not None and len(out) >= limit:
             break
     return out
 

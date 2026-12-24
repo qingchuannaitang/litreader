@@ -180,7 +180,7 @@ def validate(out: dict, items: list[dict], snapshot_obj: dict) -> tuple[dict, li
     return res, rejected
 
 
-def run(snapshot_obj: dict, v2, chain, transport, env) -> tuple[dict, dict]:
+def run(snapshot_obj: dict, v2, chain, transport, env, invoke=None) -> tuple[dict, dict]:
     """Returns (lens result, run info). Never raises for model problems: failure -> LENS_FAILED."""
     if env is None:
         from ..secrets import SecretEnv
@@ -194,7 +194,7 @@ def run(snapshot_obj: dict, v2, chain, transport, env) -> tuple[dict, dict]:
     info: dict = {"stage": "project_lens", "input_sha256": hashlib.sha256(msgs[1]["content"].encode()).hexdigest(),
                   "summary_chars": len(inp["project_summary"])}
     try:
-        r = run_chain(chain, msgs, transport, env)
+        r = (invoke or run_chain)(chain, msgs, transport, env)
         info.update(provider=r.provider_used, model=r.model_used, usage=r.usage)
         out = loads_lenient(r.text)
         if not isinstance(out, dict):

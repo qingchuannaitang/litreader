@@ -58,7 +58,7 @@ def tr_reply(mapping=GOOD, drop=0, edit=None, usage=(120, 60)):
     return tx, calls
 
 
-def pick(cfg, tmp_path, tx, answers=("q",)):
+def pick(cfg, tmp_path, tx, answers=("t", "q")):
     zt, seen = zot(tmp_path / "Zotero" / "storage")
     ui = ScriptUI(list(answers))
     with pytest.raises(realrun.Cancelled):
@@ -80,7 +80,7 @@ def test_one_batched_call_only_untranslated_english_and_labelled(tmp_path, kr, m
     assert f"中文：{GOOD[T_EN1]}（机翻）" in t and f"中文：{GOOD[T_EN2]}（机翻）" in t
     assert "中文：双任务行走中的步态运动学\n" in t and "双任务行走中的步态运动学（机翻）" not in t
     assert "2 个英文题名已机翻" in t and "输入 120/输出 60 tokens" in t
-    assert "是否" not in t.split("请输入序号")[0]                     # no y/n for this tiny call
+    assert "发送给模型翻译" in ui.prompts[0] and "费用" in ui.prompts[0]
     assert all(u.startswith("http://localhost:23119/api/") for u in zseen)   # Zotero: read-only GETs only
     cache = json.loads((cfg.data_dir / tr.CACHE_NAME).read_text("utf-8"))
     assert cache[tr.title_key("AAAA1111", T_EN1)]["zh"] == GOOD[T_EN1]
@@ -91,7 +91,8 @@ def test_cache_means_never_retranslated_and_title_change_retranslates(tmp_path, 
     vault, pdf, cfg = setup_run(tmp_path)
     tx, calls = tr_reply()
     pick(cfg, tmp_path, tx)
-    ui, _ = pick(cfg, tmp_path, tx)
+    ui, _ = pick(cfg, tmp_path, tx, ("q",))
+    assert "翻译" not in ui.prompts[0]
     assert len(calls) == 1 and f"{GOOD[T_EN1]}（机翻）" in ui.text and "已机翻" not in ui.text
     # same item key, edited title -> new hash -> translated again (only that one)
     c = [Candidate("AAAA1111", T_EN1 + " (v2)", "", "journalArticle", None),
@@ -145,7 +146,8 @@ def test_switch_off_makes_no_call(tmp_path, kr, monkeypatch):
     from litreader import appconfig
     cfg = appconfig.load(str(p))
     tx, calls = tr_reply()
-    ui, _ = pick(cfg, tmp_path, tx)
+    ui, _ = pick(cfg, tmp_path, tx, ("q",))
+    assert "翻译" not in ui.prompts[0]
     assert calls == [] and "机翻" not in ui.text
 
 

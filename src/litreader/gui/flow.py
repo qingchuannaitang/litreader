@@ -29,7 +29,7 @@ NODE_ICON = {"zotero": "file-text", "parse": "scan-text", "vision": "image", "wr
 STAGE_ZH = {"zotero": "Zotero", "project": "关联课题", "estimate": "估算", "parse": "解析", "template": "模板",
             "vision": "看图", "writer": "主笔", "judge": "交叉核对", "lens": "项目视角", "author": "作者核对",
             "topic": "主题文件夹", "write": "写入 Obsidian"}
-KIND_TITLE = {"candidate": "选择论文", "pdf": "选择 PDF 附件", "consent": "需要模型帮忙理解指令吗？", "cost": "运行前费用估算",
+KIND_TITLE = {"long_paper": "确认分段精读", "candidate": "选择论文", "pdf": "选择 PDF 附件", "consent": "需要模型帮忙理解指令吗？", "cost": "运行前费用估算",
               "template": "确认模板", "modules": "调整专业模块", "author": "作者顺序冲突：文件名用哪位作者区分？",
               "topic_folder": "放进哪个主题文件夹？", "confirm": "请确认", "project": "关联课题（只问一次）", "text": "需要你回答"}
 CARD_KINDS = {"candidate", "pdf", "template", "modules", "topic_folder", "project"}
@@ -407,6 +407,9 @@ class FlowPage(QWidget):
         self.cmd = label("", "sub", selectable=True)
         self.cmd.setTextFormat(Qt.RichText)
         cl.addWidget(self.cmd, 1)
+        self.batch_link = button("任务中心", "link")
+        self.batch_link.hide()
+        cl.addWidget(self.batch_link)
         lay.addWidget(self.cmd_card)
 
         self.stepper = Stepper(self.tracker)
@@ -653,7 +656,7 @@ class FlowPage(QWidget):
         clear(self.opts)
         options = ev.get("options") or []
         default = ev.get("default")
-        if default is None:
+        if default is None and kind != "long_paper":
             keys = [o["key"] for o in options]
             default = "y" if "y" in keys else "" if "" in keys else (keys[0] if kind in CARD_KINDS and keys else None)
         self.sel = default
@@ -755,7 +758,7 @@ class FlowPage(QWidget):
     def _d_select(self, data, dec, st):
         cands = ((dec or {}).get("data") or {}).get("candidates") if dec else None
         if dec and dec["kind"] == "candidate" and cands:
-            self.detail_hint.setText(f"找到 {len(cands)} 篇候选。中文题名来自 Zotero；没有时由模型机翻并标注「机翻」。"
+            self.detail_hint.setText(f"找到 {len(cands)} 篇候选。选择序号不会发送题名。"
                                      "单击选中，双击或按「继续」确定。")
             cards = []
             for n, c in enumerate(cands, 1):
@@ -791,11 +794,14 @@ class FlowPage(QWidget):
         if dec:
             self.tracker.data["estimate"]["_cost"] = d
         cost = d.get("cost") or {}
-        if not cost.get("roles"):
+        if d.get("resume"):
+            self.detail.addWidget(label(d["resume"], "info"))
+        if not cost.get("roles") and not d.get("resume"):
             self._wait(st)
             return
         self.detail_hint.setText("token 估算与模型无关：按论文长度与图数推算。不同厂商分词器（tokenizer）不同，实际会有差异；"
                                  "有本机实测的模型按自己的实测比例校准。")
+        self.detail.addWidget(label("主笔会一并生成英文引文的中文参考译文，可能增加输出用量和费用。", "sub"))
         if d.get("upload"):
             self.detail.addWidget(label("⚠ 继续 = 同意把这篇 PDF 的副本上传到 MinerU（云端）解析；Zotero 里的原文件不会被修改。", "warn"))
         else:
@@ -855,6 +861,10 @@ class FlowPage(QWidget):
             self.detail.addWidget(path_label(f"写入位置：{d['write_root']}〈主题文件夹〉/"))
 
     def _d_parse(self, data, dec, st):
+        if dec and dec["kind"] == "long_paper":
+            self.detail_hint.setText("仅未命中断点的段落需调用主笔模型。取消后保留解析缓存和已完成的分段。")
+            self._kv([("主笔分段", str(dec["data"]["chunks"]) + " 段")])
+            return
         p = data.get("parse") or {}
         if not p.get("level"):
             self._wait(st)
@@ -952,7 +962,7 @@ class FlowPage(QWidget):
             self.next_btn.setToolTip("还没有可复用的结果（停在选论文/估算之前）：回到主页修改这句指令后再试")
             return
         self.next_btn.setText("从失败处重跑" if on else "继续")
-        self.next_btn.setToolTip("用同一条指令重新精读：已完成的 MinerU 解析和看图结果从缓存读取，不会重复扣费"
+        self.next_btn.setToolTip("重新核对论文并在费用页选择断点续读。缓存未命中的步骤可能收费。"
                                  if on else "有待你决定的选项时可用：按高亮的默认选项继续")
 
     def _continue(self):
@@ -1023,7 +1033,7 @@ class FlowPage(QWidget):
             self._title(None, "已取消" if st == "cancelled" else "已停止")
             self.prompt.setText(res.get("message") or "")
             self.stepper.refresh(failed=st != "cancelled")
-            if st != "cancelled" and getattr(self, "_cmd_text", ""):
+            if (st != "cancelled" or self.tracker.state.get("parse") != "todo") and getattr(self, "_cmd_text", ""):
                 # nothing reusable yet (failed while choosing the paper / before parsing) -> edit the instruction
                 self._set_rerun(True, edit=self.tracker.state.get("parse") == "todo")
                 self.next_btn.setEnabled(True)

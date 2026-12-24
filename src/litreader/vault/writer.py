@@ -59,6 +59,22 @@ class VaultWriter:
         self.write_count += 1
         return WriteResult(rel, self._verify(path, data), "create")
 
+    def store_crop(self, directory: str, pdf_sha: str, stem: str, suffix: str, data: bytes) -> str:
+        """A new PDF or a new crop gets its own path. Never replace an existing asset."""
+        digest = sha256_bytes(data)
+        base = f"{directory}/{pdf_sha[:16]}/{stem}-{digest[:16]}"
+        for n in range(100):
+            rel = (base if not n else f"{base}-{n}") + suffix
+            path = self.sb.resolve(rel)
+            if not path.exists():
+                try:
+                    return self.create_exclusive(rel, data).rel_path
+                except AlreadyExists:
+                    path = self.sb.resolve(rel)
+            if path.is_file() and sha256_file(path) == digest:
+                return rel
+        raise AlreadyExists(f"图表路径冲突，已保留旧文件：{base}")
+
     def replace_atomic(self, rel: str, data: bytes, expected_old_sha: str) -> WriteResult:
         if rel not in self.replace_allowlist:
             raise SandboxViolation(f"replace not authorized for: {rel}")

@@ -110,25 +110,24 @@ class Cache:
         os.replace(tmp, self.path)
 
 
-def translate(cands, chain, transport, env, cache_path: Path) -> tuple[dict[str, str], dict]:
-    """cands: objects with parent_key, title, title_zh. Returns ({parent_key: zh}, info).
-    info = {status: SKIPPED|CACHED|OK|PARTIAL|FAILED, sent, cached, failed:[(key, reason)], usage, provider, latency_s}."""
+def lookup(cands, cache_path: Path):
+    """Read local translations and identify which titles would be sent."""
     cache = Cache(cache_path)
     need = [c for c in cands if not c.title_zh and c.title and not is_chinese(c.title)]
-    out, info = {}, {"status": "SKIPPED", "sent": 0, "cached": 0, "failed": [], "usage": None, "provider": None,
-                     "latency_s": 0.0}
-    todo = []
+    out, todo = {}, []
     for c in need:
         z = cache.get(c.parent_key, c.title)
         if z:
             out[c.parent_key] = z
         else:
             todo.append(c)
-    info["cached"] = len(out)
-    if not need:
-        return out, info
-    info["status"] = "CACHED"
-    todo = todo[:MAX_TITLES]
+    return out, todo[:MAX_TITLES]
+
+
+def translate(cands, chain, transport, env, cache_path: Path) -> tuple[dict[str, str], dict]:
+    out, todo = lookup(cands, cache_path)
+    info = {"status": "CACHED" if out else "SKIPPED", "sent": 0, "cached": len(out), "failed": [],
+            "usage": None, "provider": None, "latency_s": 0.0}
     if not todo:
         return out, info
     if not chain:
@@ -168,7 +167,7 @@ def translate(cands, chain, transport, env, cache_path: Path) -> tuple[dict[str,
         new[title_key(c.parent_key, c.title)] = {"zh": zh, "model": r.model_used,
                                                  "at": datetime.now().astimezone().isoformat(timespec="seconds")}
     try:
-        cache.put_all(new)
+        Cache(cache_path).put_all(new)
     except OSError:
         pass
     info["status"] = "PARTIAL" if info["failed"] else "OK"

@@ -301,7 +301,13 @@ def cmd_find(a) -> int:
     if len(cands) > 0 and cfg.llm is not None:
         from .llm.client import urllib_transport
         from .realrun import translate_candidates
-        mt = translate_candidates(cfg, cands, urllib_transport, None, None, ConsoleUI())
+        if a.translate:
+            mt = translate_candidates(cfg, cands, urllib_transport, None, None, ConsoleUI())
+        elif cfg.translate_titles:
+            from .zotero import translate as title_tr
+            mt, pending = title_tr.lookup(cands, cfg.data_dir / title_tr.CACHE_NAME)
+            if pending:
+                print("仅显示本地译名。加 --translate 可将缺少译名的题名发给模型（可能收费）。")
     for i, c in enumerate(cands, 1):
         zh = "｜" + c.title_zh if c.title_zh else ("｜" + mt[c.parent_key] + "（机翻）" if mt.get(c.parent_key) else "")
         print(f"  {i}. {c.title}{zh} · {c.year or '?'} · "
@@ -426,6 +432,7 @@ def main(argv=None) -> int:
         m.add_argument("--verbose", "-v", action="store_true", help="models test：显示请求设置与原始回复（已隐去 Key）")
         m.set_defaults(fn=cmd_models, _transport=None)
         f = sub.add_parser("find"); f.add_argument("title"); f.set_defaults(fn=cmd_find)
+        f.add_argument("--translate", action="store_true", help="发送候选题名给模型翻译（可能收费）")
         from .cli_templates import ACTIONS, cmd_templates
         t = sub.add_parser("templates", help="模板库")
         t.add_argument("action", choices=ACTIONS); t.add_argument("target", nargs="?")

@@ -7,6 +7,7 @@ import re
 
 from ..analysis.chunking import block_id, block_text
 from ..llm.client import run_chain
+from ..errors import Stop
 from ..llm.jsonparse import loads_lenient
 from .vocab import STUDY_TYPES
 
@@ -85,7 +86,7 @@ def _related(a, b) -> bool:
     return a == b or any(a in g and b in g for g in RELATED)
 
 
-def classify(blocks, *, title: str = "", zotero_tags: list[str] | None = None, chain=None, transport=None, env=None) -> dict:
+def classify(blocks, *, title: str = "", zotero_tags: list[str] | None = None, chain=None, transport=None, env=None, invoke=None) -> dict:
     res = {"study_type": "other", "secondary": [], "confidence": 0.0, "reason": "", "quote": None, "block_id": None,
            "page": None, "source": "none", "keyword_check": "none", "ambiguous": True, "run": None, "keywords": {}}
     ctx = context_blocks(blocks)
@@ -102,10 +103,12 @@ def classify(blocks, *, title: str = "", zotero_tags: list[str] | None = None, c
         idx = {block_id(b): b for b in blocks}
         user = "\n".join(f"[{block_id(b)}|p{b.physical_page}] {block_text(b)}" for b in ctx)
         try:
-            r = run_chain(chain, [{"role": "system", "content": PROMPT}, {"role": "user", "content": f"题名：{title}\n{user}"}],
+            r = (invoke or run_chain)(chain, [{"role": "system", "content": PROMPT}, {"role": "user", "content": f"题名：{title}\n{user}"}],
                           transport, env)
             res["run"] = {"model": r.model_used, "provider": r.provider_used, "usage": r.usage, "purpose": "study_type"}
             j = loads_lenient(r.text)
+        except Stop:
+            raise
         except Exception as e:  # noqa: BLE001 - classification failure must not stop the run; we fall back + ask
             j = None
             res["reason"] = f"模型判定失败（{e.__class__.__name__}）"

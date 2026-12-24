@@ -140,7 +140,7 @@ def hedge_overclaims(v2, blocks, cross=None) -> int:
     return n
 
 
-def apply(v2, blocks, cross, chain, transport, env) -> dict:
+def apply(v2, blocks, cross, chain, transport, env, invoke=None) -> dict:
     idx = {block_id(b): b for b in blocks}
     hedged = hedge_overclaims(v2, blocks, cross)
     cands = candidates(v2.data, cross)
@@ -152,12 +152,14 @@ def apply(v2, blocks, cross, chain, transport, env) -> dict:
               "basis": {i: clean(block_text(idx[i]))[:1500] for i in c["ids"] if i in idx}} for c in cands]
     verdicts = {}
     try:
-        r = run_chain(chain, [{"role": "system", "content": PROMPT},
+        r = (invoke or run_chain)(chain, [{"role": "system", "content": PROMPT},
                               {"role": "user", "content": json.dumps(items, ensure_ascii=False)}], transport, env)
         info.update(model=r.model_used, provider=r.provider_used, usage=r.usage, latency_s=round(r.latency_s, 2))
         for it in loads_lenient(r.text).get("items") or []:
             if isinstance(it, dict) and it.get("id"):
                 verdicts[it["id"]] = it
+        info["complete"] = all(verdicts.get(c["id"], {}).get("verdict") in
+                               ("TESTED", "AUTHOR_STATEMENT_UNTESTED", "UNSUPPORTED") for c in cands)
         info["status"] = "OK"
     except (AllProvidersFailed, ValueError, AttributeError, TypeError) as e:
         info["status"] = f"JUDGE_FAILED: {type(e).__name__}"

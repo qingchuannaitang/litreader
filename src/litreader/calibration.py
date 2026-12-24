@@ -104,6 +104,9 @@ def record(store: Store, est: dict, used: dict[str, dict], *, item_key: str | No
     A role whose calls went to more than one model (backup took over mid-way) is not recorded: the split is unknown."""
     out = {}
     for role, a in used.items():
+        if a.get("usage_unknown"):
+            out[role] = {"recorded": False, "reason": "部分调用用量未知"}
+            continue
         t = (est.get("roles") or {}).get(role)
         provs = sorted(set(map(tuple, a.get("providers") or [])))
         if not t:

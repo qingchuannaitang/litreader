@@ -373,9 +373,9 @@ def test_T04_history_and_frozen_snapshot_survive_project_updates(tmp_path, kr, m
     seen = []
     orig = lens_mod.run
 
-    def lens_then_edit(obj, v2, chain, tx, env):   # the project changes WHILE the run is going on
+    def lens_then_edit(obj, v2, chain, tx, env, **kwargs):   # the project changes WHILE the run is going on
         ps.set_item(reg, views, reg.latest(reg.snapshot(), a["id"]), "目标人群", "术后患者")
-        return orig(obj, v2, chain, tx, env)
+        return orig(obj, v2, chain, tx, env, **kwargs)
     monkeypatch.setattr(realrun.lens_mod, "run", lens_then_edit)
     r, ui, _, _ = go(cfg, tmp_path, ["y", ""], tx=make_tx(seen))
     note_p = Path(r["note"])

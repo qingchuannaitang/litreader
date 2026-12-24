@@ -556,7 +556,9 @@ def test_sidebar_version_and_appearance_toggle_persist(app, tmp_path, kr):
     from litreader.gui.prefs import Prefs
     cfg, kw, _ = gui_fakes.environment(tmp_path)
     win = MainWindow(cfg=cfg, run_kwargs=kw, data_dir=tmp_path / "guidata")
-    assert win.version_label.text() == f"Litreader v{__version__}" and __version__ == "1.0.4"
+    import tomllib
+    meta = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text("utf-8"))
+    assert win.version_label.text() == f"Litreader v{__version__}" and __version__ == meta["project"]["version"]
     assert list(win.appearance_seg.buttons) == ["light", "dark", "system"]
     assert [b.text() for b in win.appearance_seg.buttons.values()] == ["浅色", "深色", "跟随系统"]
     win.appearance_seg.buttons["dark"].click()
@@ -640,3 +642,41 @@ def test_w2_gc_disabled_while_worker_runs_and_restored(app):
     th.wait(5000)
     spin(app, lambda: gc.isenabled())
     assert seen["enabled_in_worker"] is False and gc.isenabled()
+
+
+def test_v105_translation_button_and_long_paper_choice(app, tmp_path, kr, monkeypatch):
+    import test_title_translate as T
+    monkeypatch.setenv("MINERU_API_TOKEN", "mock")
+    from litreader.gui.app import MainWindow
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "fake")
+    cfg, kw, miner = gui_fakes.environment(tmp_path)
+    tx, calls = T.tr_reply()
+    zt, _ = T.zot(tmp_path / "Zotero/storage")
+    kw.update(zotero=T.ZoteroClient(zt), llm_tx=tx)
+    win = MainWindow(cfg=cfg, run_kwargs=kw, data_dir=tmp_path / "guidata")
+    try:
+        win.start_run(TEXT)
+        flow = win.flow
+        spin(app, lambda: flow.req and flow.req["kind"] == "candidate")
+        assert not calls and flow.sel == "1"
+        first = flow.req["id"]
+        buttons = [flow.opts.itemAt(i).widget() for i in range(flow.opts.count())]
+        next(b for b in buttons if b.key == "t").click()
+        spin(app, lambda: flow.req and flow.req["id"] != first)
+        assert len(calls) == 1 and flow.req["data"]["candidates"][0]["machine"]
+        flow._answer("1")
+        spin(app, lambda: flow.req and flow.req["kind"] == "cost")
+        assert "题名翻译" in flow.prompt.text()
+        flow._answer("n")
+        spin(app, lambda: not win.running and flow.title.text() == "已取消")
+        assert not miner.calls and "未上传" in flow.prompt.text() and "题名翻译" in flow.prompt.text()
+        flow.start(TEXT)
+        flow.on_event(events.Event("decision_request", {"kind": "long_paper", "id": "lp", "prompt": "4 段",
+                      "options": [events.opt("y", "继续分段精读"), events.opt("n", "取消")], "data": {"chunks": 4}}))
+        assert flow.view == "parse" and flow.sel is None and not flow.next_btn.isEnabled()
+        assert "解析缓存" in flow.detail_hint.text()
+    finally:
+        if win.running:
+            win.cancel_run()
+            spin(app, lambda: not win.running)
+        win.close()

@@ -69,5 +69,9 @@ def cost(tokens_in: int, tokens_out: int, price_in, price_out) -> float | None:
     return (tokens_in * price_in + tokens_out * price_out) / 1_000_000
 
 
+def fmt_cost(value: float) -> str:
+    return "不足 ¥0.001" if 0 < value < 0.001 else f"¥{value:.3f}"
+
+
 def fmt_range(n: int, spread=RATIO["spread"]) -> str:
     return f"约 {n:,}（{int(n * (1 - spread)):,}–{int(n * (1 + spread)):,}）"

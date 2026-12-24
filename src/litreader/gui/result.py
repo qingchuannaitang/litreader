@@ -19,8 +19,12 @@ from PySide6.QtGui import QDesktopServices, QImageReader, QKeySequence, QShortcu
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
 
 from ..llm.models import ROLES
+from .. import checkpoints
+from ..estimate import fmt_cost
 from . import note_html, runner, theme
 from .home import RecentList
+from .compare_dialog import CompareDialog
+from .evidence_panel import EvidencePanel
 from ..platform_words import display_path, shortcut
 from .widgets import (ElidedLabel, Segmented, button, card, clear, empty_state, hrow, label, page, path_label, pill,
                       table)
@@ -29,7 +33,7 @@ STAT_ZH = [("facts_ok", "核对通过的事实"), ("statements_and_tables_ok", "
            ("unknowns_in_note", "笔记中的 UNKNOWN"), ("rejected", "被拒绝的说法"), ("duplicates", "重复合并"),
            ("inference_numbers_flagged", "推断中被标记的数字"), ("wording_changes", "措辞修正"),
            ("figures_without_model_text", "无模型描述的图"), ("meta_unknown", "元数据缺失项")]
-SEGS = [("note", "笔记预览", None), ("evidence", "证据摘要", None), ("usage", "用量", None)]
+SEGS = [("note", "笔记预览", None), ("evidence", "证据卡片", None), ("usage", "用量", None)]
 DRAWER_W = 640
 PER_PAGE = 5
 
@@ -171,13 +175,15 @@ class Drawer(QFrame):
         self.preview.setProperty("role", "note")
         self.preview.setOpenLinks(False)
         self.stack.addWidget(self.preview)
-        self.ev_card, self.ev = card(spacing=12, shadow=False, margins=(4, 4, 4, 4))
+        self.ev_card = EvidencePanel(lambda url: page_.opener(url))
+        self.ev = self.ev_card.stats
         self.stack.addWidget(self.ev_card)
         self.usage_card, self.usage = card(spacing=12, shadow=False, margins=(4, 4, 4, 4))
         self.stack.addWidget(self.usage_card)
         v.addWidget(self.stack, 1)
         self.full_link = button("在 Obsidian 打开完整笔记 →", "link", None, "预览只显示前两块；完整笔记在 Obsidian 中")
-        v.addLayout(hrow(label("只显示前两块（论文信息、三分钟了解论文）", "sub", wrap=False), self.full_link, None, spacing=6))
+        self.preview_hint = label("只显示前两块（论文信息、三分钟了解论文）", "sub", wrap=False)
+        v.addLayout(hrow(self.preview_hint, self.full_link, None, spacing=6))
         self.actions = ActionBar()
         self.actions.seg.setVisible(False)
         v.addWidget(self.actions)
@@ -220,8 +226,10 @@ class ResultPage(QWidget):
 
         # ② 最近精读的笔记
         self.list_card, ll = card(margins=(22, 16, 22, 14), spacing=8)
+        self.compare_btn = button("多篇论文对比", "small", self._compare)
+        self._recent = []
         ll.addLayout(hrow(label("最近精读的笔记", "h2", wrap=False),
-                          label("每篇一行（同一篇多次精读只显示最新） · ↑↓ 选择 · 回车 = 笔记预览", "sub", wrap=False), None,
+                          label("每篇显示最新记录 · ↑↓ 选择 · 回车预览", "sub", wrap=False), None, self.compare_btn,
                           spacing=10))
         self.list = RecentList(selectable=True, per_page=PER_PAGE)
         ll.addWidget(self.list)
@@ -261,12 +269,15 @@ class ResultPage(QWidget):
         self.list_bar.reveal.connect(lambda: self._reveal_of(self.list.current()))
         self.list.selected.connect(self._on_select)
 
+        self._list_shortcuts = []
         for seq, fn in (("Up", lambda: self._key_move(-1)), ("Down", lambda: self._key_move(1)),
                         ("Left", lambda: self.list.page_by(-1)), ("Right", lambda: self.list.page_by(1)),
                         ("Return", self._enter), ("Enter", self._enter), ("Escape", self.close_drawer),
                         (QKeySequence.StandardKey.Open, self._cmd_o)):
             sc = QShortcut(QKeySequence(seq) if isinstance(seq, str) else QKeySequence(seq), self)
             sc.setContext(Qt.WidgetWithChildrenShortcut)
+            if seq in ("Left", "Right", "Return", "Enter", "Up", "Down"):
+                self._list_shortcuts.append(sc)
             sc.activated.connect(fn)
         theme.on_theme(self, lambda _d: self._render_target())
         self.empty()
@@ -312,18 +323,19 @@ class ResultPage(QWidget):
         self.head.set(r)
         self.stop_box.setVisible(not ok)
         self.stop_box.setText(("⚑ 这次精读没有完成，没有写入任何笔记：" + (r.get("reason") or "（没有记录原因）")
-                               + "。已调用模型的 token 不会退回；解析与看图缓存保留，下次同一篇不再重复上传。") if not ok else "")
+                               + "。已调用模型可能产生费用，可用断点会在续读时重新核验。") if not ok else "")
         self.top_bar.set_target(r)
         self.refresh_list()
         self.target = r
         if ok:
             self._render_target()
         self.drawer.tabs.set_current("note")
-        self.drawer.stack.setCurrentIndex(0)
+        self._tab("note")
 
     def refresh_list(self, data_dir=None):
         d = data_dir or (self.cfg.data_dir if self.cfg else None)
         rows = runner.recent_receipts(d, limit=500) if d else []
+        self._recent = rows
         excl = runner.paper_key(self.r) if self.r else None
         self.list.set(runner.dedup_papers(rows, exclude=excl))
         self.list.select(None, emit=False)
@@ -333,6 +345,11 @@ class ResultPage(QWidget):
         self.list_bar.set_target(None)
         if self.r is None:
             self.empty_card.setVisible(not self.list.count())
+
+    def _compare(self):
+        dialog = CompareDialog(self._recent, self.r, self.cfg, self.opener, self)
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        dialog.open()
 
     def _on_select(self, r):
         self.list_bar.set_target(r)
@@ -364,6 +381,8 @@ class ResultPage(QWidget):
         self.setFocus()
 
     def close_drawer(self):
+        for sc in self._list_shortcuts:
+            sc.setEnabled(True)
         self.drawer.hide()
         self.scrim.hide()
 
@@ -371,8 +390,14 @@ class ResultPage(QWidget):
         return not self.drawer.isHidden()
 
     def _tab(self, k):
+        for sc in self._list_shortcuts:
+            sc.setEnabled(k != "evidence")
         self.drawer.heading.setText(dict((a, b) for a, b, _ in SEGS)[k])
         self.drawer.stack.setCurrentIndex({"note": 0, "evidence": 1, "usage": 2}[k])
+        self.drawer.preview_hint.setVisible(k == "note")
+        self.drawer.full_link.setVisible(k == "note")
+        if k == "evidence":
+            self._render_evidence(self.target)
 
     # ---------- keyboard ----------
     def _key_move(self, d):
@@ -397,7 +422,6 @@ class ResultPage(QWidget):
         if not r:
             return
         self._render_note(r)
-        self._render_evidence(r)
         self._render_usage(r)
 
     def _render_note(self, r):
@@ -408,7 +432,7 @@ class ResultPage(QWidget):
         note = r["note"]
         try:
             md = Path(note).read_text("utf-8")
-        except OSError as e:
+        except (OSError, ValueError) as e:
             self.drawer.preview.setPlainText(f"（读不到笔记文件：{e}）")
             return
         self._md = md
@@ -428,6 +452,9 @@ class ResultPage(QWidget):
     def _render_evidence(self, r):
         ev_l = self.drawer.ev
         clear(ev_l)
+        self.drawer.ev_card.load(r, self.cfg)
+        if self.drawer.ev_card.message and is_ok(r):
+            ev_l.addWidget(label(self.drawer.ev_card.message, "sub"))
         el = (r.get("extraction") or {}).get("level") if isinstance(r.get("extraction"), dict) else r.get("e_level")
         tags = note_html.tag_counts(getattr(self, "_md", "") or "")
         chips = [pill(f"抽取完整度 {el or '?'}", "stop" if el in ("E0", "E1") else "acc")]
@@ -455,11 +482,9 @@ class ResultPage(QWidget):
         if wj.get("status"):
             ev_l.addWidget(label(f"措辞核对：{wj['status']}（候选 {wj.get('candidates', 0)} 条）", "sub"))
         ev = r.get("evidence")
-        if ev:
+        if isinstance(ev, str) and ev:
             ev_l.addWidget(label("证据档案", "th", wrap=False))
             ev_l.addWidget(path_label(display_path(ev)))
-            ev_l.addLayout(hrow(button("打开证据档案", None, lambda: self.opener(QUrl.fromLocalFile(ev)), icon="shield-check"),
-                                None))
         ev_l.addStretch(1)
 
     def _render_usage(self, r):
@@ -467,21 +492,27 @@ class ResultPage(QWidget):
         clear(u)
         act, est = r.get("actual") or {}, (r.get("estimate") or {}).get("roles") or {}
         u.addWidget(label("实际用量（与运行前估算对比）", "strong", wrap=False))
+        cp = r.get("checkpoint") or {}
+        if isinstance(cp, dict) and cp.get("resumed"):
+            reused = checkpoints.describe(cp.get("reused") or {}) or "无匹配的模型结果"
+            u.addWidget(label(f"断点续读 · 已复用 {reused}。下方仅统计本次新调用的用量。", "info"))
         if not act:
-            u.addWidget(label("这次没有记录到模型用量。", "muted"))
+            replayed = isinstance(cp, dict) and cp.get("resumed") and cp.get("reused") and not cp.get("called")
+            u.addWidget(label("本次续读没有新增正文模型调用。" if replayed else "这次没有记录到模型用量。", "muted"))
             u.addStretch(1)
             return
         rows, tot, priced = [], 0.0, True
         for role, a in act.items():
             e = est.get(role) or {}
             rows.append([label(ROLES.get(role, role), "strong", wrap=False), ", ".join(a.get("models") or []),
-                         f"{a.get('in', 0):,} / {a.get('out', 0):,}", f"{e['in']:,} / {e['out']:,}" if e else "—",
-                         f"¥{a['cost']:.3f}" if a.get("priced") else "未填单价"])
+                         "用量未知" if a.get("usage_unknown") else f"{a.get('in', 0):,} / {a.get('out', 0):,}",
+                         f"{e['in']:,} / {e['out']:,}" if e else "—",
+                         fmt_cost(a["cost"]) if a.get("priced") else "未知" if a.get("usage_unknown") else "未填单价"])
             priced &= bool(a.get("priced"))
             tot += a.get("cost") or 0
         u.addWidget(table(["角色", "模型", "实际 输入/输出", "估算 输入/输出", "费用"], rows, stretch=1))
-        u.addWidget(label(f"合计：¥{tot:.3f}" if priced else "合计：部分模型未填单价", "sub"))
-        u.addWidget(label("实际 token 来自模型返回的 usage；每次成功运行都会记一笔本机实测，满 3 篇后估算按本机校准。", "sub"))
+        u.addWidget(label(f"合计：{fmt_cost(tot)}" if priced else "合计费用未知，部分调用缺少用量或单价", "sub"))
+        u.addWidget(label("实际用量来自模型返回的 token 统计。完整精读满 3 篇后，按本机实测校准估算。", "sub"))
         u.addStretch(1)
 
     # ---------- buttons / links ----------

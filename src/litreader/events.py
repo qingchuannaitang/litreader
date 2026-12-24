@@ -29,7 +29,7 @@ from typing import Any, Callable
 EVENT_TYPES = ("stage", "progress", "log", "decision_request", "decision_response", "done", "error")
 STAGES = ("zotero", "project", "estimate", "parse", "template", "vision", "writer", "judge", "lens", "author", "topic",
           "write")
-KINDS = ("candidate", "pdf", "consent", "cost", "template", "modules", "author", "topic_folder", "confirm",
+KINDS = ("long_paper", "candidate", "pdf", "consent", "cost", "template", "modules", "author", "topic_folder", "confirm",
          "project", "text")
 
 

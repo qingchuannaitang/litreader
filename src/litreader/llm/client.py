@@ -54,7 +54,8 @@ def build_request(p: ProviderConfig, messages: list[dict]) -> dict:
     return req
 
 
-def chat(p: ProviderConfig, messages: list[dict], transport: Transport, env=os.environ) -> str:
+def chat(p: ProviderConfig, messages: list[dict], transport: Transport, env=os.environ, *,
+         record_usage: bool = True) -> str:
     from ..secrets import KeychainError
     try:
         key = env.get(p.key_env, "")
@@ -73,7 +74,9 @@ def chat(p: ProviderConfig, messages: list[dict], transport: Transport, env=os.e
         raise ProviderError(p.id, classify(status), f"HTTP {status}")
     try:
         j = json.loads(raw)
-        LAST_USAGE.clear(); LAST_USAGE.update(j.get("usage") or {})
+        if record_usage:
+            LAST_USAGE.clear()
+            LAST_USAGE.update(j.get("usage") or {})
         return j["choices"][0]["message"]["content"]
     except (KeyError, IndexError, ValueError) as e:
         raise ProviderError(p.id, "BAD_RESPONSE", "unexpected response shape") from e

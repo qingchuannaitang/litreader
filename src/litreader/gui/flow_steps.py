@@ -11,7 +11,7 @@ KEYS = [k for k, _ in STEPS]
 STAGE_STEP = {"zotero": "select", "project": "project", "estimate": "estimate", "parse": "parse", "template": "template",
               "vision": "reading", "writer": "reading", "judge": "reading", "lens": "reading", "author": "author",
               "topic": "topic", "write": "done"}
-KIND_STEP = {"candidate": "select", "pdf": "select", "consent": "select", "project": "project", "cost": "estimate",
+KIND_STEP = {"long_paper": "parse", "candidate": "select", "pdf": "select", "consent": "select", "project": "project", "cost": "estimate",
              "template": "template", "modules": "template", "author": "author", "topic_folder": "topic"}
 # steps that may legitimately not happen in a run
 OPTIONAL = {"project", "author"}

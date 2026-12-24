@@ -200,7 +200,7 @@ def deterministic(finding: str, blocks) -> dict:
     return {"found": sorted(fn & allnums), "not_found": sorted(fn - allnums)}
 
 
-def judge(fig: dict, obs: dict, blocks, chain, transport, env):
+def judge(fig: dict, obs: dict, blocks, chain, transport, env, invoke=None):
     rel = relevant_blocks(blocks, fig)
     idx = {block_id(b): b for b in rel}
     src = "\n".join(f"[{block_id(b)}|p{b.physical_page}|{b.kind}] {clean(block_text(b))}" for b in rel)
@@ -211,7 +211,7 @@ def judge(fig: dict, obs: dict, blocks, chain, transport, env):
     det = deterministic(obs["finding"], blocks)
     info = {"id": fig["id"], "deterministic": det, "context": ctx}
     try:
-        r = run_chain(chain, [{"role": "system", "content": JUDGE}, {"role": "user", "content": user}], transport, env)
+        r = (invoke or run_chain)(chain, [{"role": "system", "content": JUDGE}, {"role": "user", "content": user}], transport, env)
         info.update(model=r.model_used, provider=r.provider_used, usage=r.usage, latency_s=round(r.latency_s, 2))
         data = loads_lenient(r.text)
         claims = data["claims"]

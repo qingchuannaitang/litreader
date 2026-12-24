@@ -22,7 +22,7 @@ COLS = [("text", "正文"), ("title", "标题"), ("list", "列表"), ("equation"
 
 
 def find_job(jobs: Path, wanted: str | None) -> Path:
-    cands = sorted((d for d in jobs.iterdir() if d.is_dir() and (d / "mineru" / "extracted").is_dir()),
+    cands = sorted((d for d in jobs.iterdir() if d.is_dir() and any(p.is_dir() for p in d.glob("mineru*/extracted"))),
                    key=lambda d: d.stat().st_mtime, reverse=True) if jobs.is_dir() else []
     if not cands:
         raise Stop(f"没有找到已缓存的 MinerU 解析结果（{jobs}）")
@@ -172,7 +172,11 @@ def run(cfg, wanted: str | None, out=print, pages: str | None = None, show_text:
     from .parse.extraction_level import KIND_ZH, assess, core_pages, page_kinds
     jobs = cfg.data_dir / "jobs"
     job = find_job(jobs, wanted)
-    res = mineru.load_extracted_dir(job / "mineru" / "extracted")
+    from .realrun import _parse_cache
+    folder, res = _parse_cache(job, getattr(cfg, "mineru_model", None))
+    if res is None:
+        folder = job / "mineru"
+        res = mineru.load_extracted_dir(folder / "extracted")
     src = job / "source.pdf"
     pdf_pages = (pdf_stats(src).get("pages") if src.is_file() else None) or res.page_count_reported or 0
     n = max([pdf_pages] + [b.physical_page for b in res.blocks])
@@ -205,7 +209,7 @@ def run(cfg, wanted: str | None, out=print, pages: str | None = None, show_text:
     for r in el.reasons:
         out(f"  - {r}")
     if pages:
-        page_detail(res, job / "mineru" / "extracted", parse_pages(pages), show_text, out)
+        page_detail(res, folder / "extracted", parse_pages(pages), show_text, out)
         out("")
         out("（本命令只读本机缓存：未上传、未调用模型、未写任何文件；以上只含页码/图注开头"
             + ("和正文开头" if show_text else "") + "，可以截图发给开发者）")
