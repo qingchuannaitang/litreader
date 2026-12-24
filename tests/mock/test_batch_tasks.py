@@ -90,7 +90,8 @@ def test_cancel_second_restart_skip_continue_and_open_note(env):
     assert states(w) == ["done", "cancelled", "queued"]
     batch = w.batches.batch
     assert len({t.id for t in batch.tasks}) == 3
-    assert "fake-never-save" not in batch.path.read_text() and "fake-token" not in batch.path.read_text()
+    saved_text = batch.path.read_text("utf-8")
+    assert "fake-never-save" not in saved_text and "fake-token" not in saved_text
     first = batch.tasks[0].summary(cfg.data_dir)
     before = Path(first["note"]).read_bytes()
     stamp = len(calls), len(miner.calls)
@@ -259,10 +260,10 @@ def test_crash_before_or_after_receipt(tmp_path):
     p.parent.mkdir(parents=True)
     rec = dict(command=TEXT, batch_task=b.tasks[1].id, batch_attempt=a.id, status="DRY_RUN_COMPLETE",
                actual={"writer": {"cost": 0.4, "priced": True}, "judge": {"cost": 0, "priced": False}})
-    p.write_text(json.dumps(rec))
+    p.write_text(json.dumps(rec), "utf-8")
     assert Batch.load(tmp_path).tasks[0].state == "interrupted"
     rec["batch_task"] = t.id
-    p.write_text(json.dumps(rec))
+    p.write_text(json.dumps(rec), "utf-8")
     saved = Batch.load(tmp_path)
     assert saved.done == 1 and saved.waiting[0].id == b.tasks[1].id
     assert "0.400" in cost(saved.tasks) and "待核实" in cost(saved.tasks)
@@ -284,8 +285,8 @@ def test_corrupt_state_not_dispatched(env):
     app, create, calls, miner, cfg, kw = env
     b = Batch(cfg.data_dir, [TEXT, TEXT])
     b.save()
-    b.path.write_text("{broken")
+    b.path.write_text("{broken", "utf-8")
     w = create()
     w.nav["tasks"].click()
-    assert w.batches.error and not w.running and b.path.read_text() == "{broken"
+    assert w.batches.error and not w.running and b.path.read_text("utf-8") == "{broken"
     assert not calls and not miner.calls

@@ -520,7 +520,7 @@ def test_storage_recovery_and_rebuild_from_vault(tmp_path, kr):
     reg, views, a = make_project(cfg, TITLE_A)
     ps.set_item(reg, views, a, "主要指标", "步速")
     lock = reg.root / ".lock"
-    lock.write_text(json.dumps({"pid": 999999, "host": reg.host, "started": 0, "op": "X"}))
+    lock.write_text(json.dumps({"pid": 999999, "host": reg.host, "started": 0, "op": "X"}), "utf-8")
     ps.set_item(reg, views, reg.latest(reg.snapshot(), a["id"]), "学科", "康复医学")   # stale lock auto-recovered
     assert any("RECOVERED" in l for l in reg.journal.read_text("utf-8").splitlines())
     vs = []

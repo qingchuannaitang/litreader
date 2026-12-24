@@ -85,7 +85,7 @@ def test_ignore_unverified_unknown_wrong_page_and_damaged_archives(tmp_path):
     (tmp_path / "archive-3.md").write_bytes(b"\xff")
     H.save(tmp_path, 4)
     put(tmp_path, 5, line())
-    (tmp_path / "jobs/simulated/receipt-bad.json").write_text("not json")
+    (tmp_path / "jobs/simulated/receipt-bad.json").write_text("not json", "utf-8")
     idx = search.scan(tmp_path)
     assert idx.skipped == 1 and sum(bool(v.issue) for v in idx.versions) == 4
     hits, count = find(idx)
