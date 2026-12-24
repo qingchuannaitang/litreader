@@ -1,0 +1,119 @@
+name: Litreader 1.1.0 release
+on:
+  push:
+    branches: [release/v1.1.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: litreader-release-1.1.0
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'qingchuannaitang/litreader'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      LITREADER_NO_UPDATE_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check version and run offline tests
+        shell: bash
+        run: |
+          set -eo pipefail
+          python -m pip install -e ".[dev,gui]"
+          python -c "import litreader,json; assert litreader.__version__ == json.load(open('latest.json', encoding='utf8'))['version'] == '1.1.0'"
+          python -X faulthandler -m pytest -q -rs --tb=short -m "not real"
+      - name: Build and check Windows x64 archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Expected x64' }
+          ./scripts/build_win.ps1
+          $folder = Join-Path $env:RUNNER_TEMP 'check-package'
+          Expand-Archive dist/Litreader-1.1.0-win.zip -DestinationPath $folder
+          $report = Join-Path $env:RUNNER_TEMP 'smoke.txt'
+          $app = Join-Path $folder 'Litreader/Litreader.exe'
+          $p = Start-Process -FilePath $app -ArgumentList '--smoke', $report -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Timed out' }
+          if ($p.ExitCode -ne 0) { throw 'Startup failed' }
+          Get-Content $report
+          foreach ($required in @('litreader 1.1.0', 'WinVaultKeyring', 'SMOKE OK')) {
+            if (-not (Select-String -Path $report -Pattern $required -SimpleMatch -Quiet)) { throw $required }
+          }
+      - name: Build and check Apple Silicon archive
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          python -m venv .venv
+          .venv/bin/python -m pip install -e ".[gui,mac]"
+          sh scripts/build_app.sh
+          ditto -c -k --keepParent dist/Litreader.app dist/Litreader-1.1.0-mac.zip
+          ditto -x -k dist/Litreader-1.1.0-mac.zip "$RUNNER_TEMP/check-package"
+          app="$RUNNER_TEMP/check-package/Litreader.app"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/Litreader" --smoke "$RUNNER_TEMP/smoke.txt"
+          grep -F 'litreader 1.1.0' "$RUNNER_TEMP/smoke.txt"
+          grep -F 'macOS.Keyring' "$RUNNER_TEMP/smoke.txt"
+          grep -F 'SMOKE OK' "$RUNNER_TEMP/smoke.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Litreader-1.1.0-${{ matrix.platform }}
+          path: dist/Litreader-1.1.0-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Litreader-1.1.0-*
+          merge-multiple: true
+          path: packages
+      - name: Verify archives and prepare checksums
+        run: |
+          set -euo pipefail
+          git archive --format=zip --prefix=litreader/ -o packages/litreader-1.1.0.zip HEAD
+          python3 scripts/check_no_secrets.py packages/litreader-1.1.0.zip
+          cd packages
+          for pkg in Litreader-1.1.0-mac.zip Litreader-1.1.0-win.zip litreader-1.1.0.zip; do
+            unzip -tq "$pkg"
+          done
+          sha256sum Litreader-1.1.0-mac.zip Litreader-1.1.0-win.zip litreader-1.1.0.zip | tee SHA256SUMS
+      - name: Publish both platforms together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/v1.1.0" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh release create v1.1.0 --target "$GITHUB_SHA" --title "Litreader v1.1.0" \
+            --notes-file docs/v1.1.0.md --latest \
+            packages/Litreader-1.1.0-mac.zip packages/Litreader-1.1.0-win.zip \
+            packages/litreader-1.1.0.zip packages/SHA256SUMS
+          gh release view v1.1.0 --json url,isDraft,isPrerelease,assets

@@ -10,17 +10,19 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 
 正文精读前会显示费用估算，确认后才上传 PDF 副本或开始正文精读。若另外同意理解指令、翻译题名或导入课题，可能在这之前产生费用。
 
-## v1.1.0-alpha.8 证据收藏与批注
+## v1.1.0 正式版
+
+### 证据收藏与批注
 
 从搜索结果或证据卡片收藏原文，按课题和章节整理批注，导出双语 Markdown。[使用与备份](docs/EVIDENCE_FAVORITES.md)
 
-## v1.1.0-alpha.7 跨论文证据搜索
+### 跨论文证据搜索
 
 在「证据搜索」中输入原文、已有译文、字段或数值。空格分隔的关键词须在同一条证据中命中。可按课题、年份和字段筛选。「每篇最近一次」先确定范围内最近完成的版本，再搜索。
 
 仅搜索本地证据档案中可定位的事实摘录。可复制原文、查看对应版本的证据卡片或核验 PDF 后跳转原页。搜索不调用模型。档案有变动时点「刷新」。
 
-## v1.1.0-alpha.6 批量任务中心
+### 批量任务中心
 
 主页选择 2、3、5 或 10 篇，每行输入一条精读指令，确认清单后顺序精读。每篇正文费用单独确认。精读过程中点「任务中心」可选择「本篇后暂停」。取消或失败会暂停清单，重启后手动继续。
 
@@ -28,7 +30,7 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 
 任务中心显示最近一批。完成或跳过全部任务后可新建批次，旧笔记仍可从精读历史库查看。精读指令、任务状态和费用保存在本机数据目录的 gui/batches 下。
 
-## v1.1.0-alpha.5 断点续读
+### 断点续读
 
 在「精读历史库」选中本版中断的精读，点「断点续读」。也可再次精读同一篇论文，在费用页选择续读最近一次未完成的任务。意外退出没有留下回执时，可用后一种方式。选「重新精读」会重做文本分析，仍可使用匹配的解析和看图缓存。
 
@@ -36,7 +38,7 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 
 费用表按完整精读估算，匹配的步骤不再调用模型。未完成、未保存或不匹配的步骤仍可能计费。上次发出的请求即使没有收到结果也可能已计费。断点保存在本机数据目录 jobs 下，含模型返回的原文摘录和分析，完成后仍保留，请妥善保管。
 
-## v1.1.0-alpha.4 精读历史库
+### 精读历史库
 
 打开左侧「精读历史库」，可浏览当前数据目录中有本地回执的全部精读记录。按中英文题名、第一作者、期刊、条目编号或主题文件夹搜索，可组合发表年份、关联课题与完成状态筛选。年份指论文发表年份。课题按编号区分，改名前的阅读记录仍可找到。
 
@@ -44,7 +46,7 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 
 浏览和筛选不调用模型，不改写笔记。历史库依赖原有回执和文件，没有回执的独立 Markdown 不会导入。旧记录可能缺少作者、课题或年份，文件移走后相应按钮会停用。
 
-## v1.1.0-alpha.3 多篇论文对比
+### 多篇论文对比
 
 结果页 → 最近精读的笔记 → 多篇论文对比。按题名、作者、年份或主题文件夹筛选，选择 2–5 篇已有证据档案的论文。候选取自最近 500 次精读，按条目保留最近一次带档案路径的成功记录，优先保留当前打开的版本。后续取消或失败的记录不会挡住已完成的版本。
 
@@ -52,7 +54,7 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 
 「导出 Markdown」会把当前显示的字段、论文信息、原文和已有参考译文保存到新文件。来源脚注含附件编号、页码和原文块号。不会覆盖同名文件。
 
-## v1.1.0-alpha.2 证据卡片预览
+### 证据卡片
 
 在结果页选择一篇论文，点击「证据卡片」。原文摘录和待复核项均来自精读时保存的本地 Markdown 证据档案，支持搜索、翻页和复制原文，也可以切换到统计。浏览卡片不调用模型，不改动笔记。
 
@@ -62,17 +64,17 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 
 本分支为本地预览版，公开更新清单沿用上一版本。
 
-## v1.0.5 使用变化
+### 精读流程改进
 
 - **图表按版本保存**。同一 Zotero 条目换了 PDF 或重新裁图后，已有笔记和原图保留。已生成的旧笔记不会自动修订。
 - **题名按需翻译**。候选列表先显示已有译名。点“翻译”或按 t 才会发送缺译名的候选题名，可能收费。旧设置 translate_titles = true 也遵循此规则。命令行 find 需显式加 --translate。
 - **长文分段精读**。解析后如需多段调用，会在看图前再次询问。取消会保留解析缓存。各段分别提取并在本地合并，保留原文块号和物理页码。不同段同名事实值不一致时须核对原文。单个超长原文块无法安全拆分时会提示具体页码。
 
-## 普通用户安装（Mac .app）
+## 普通用户安装（Mac .app，Apple Silicon）
 
 不想用命令行的话，直接下载打包好的 Mac 应用：
 
-1. 打开 [Releases（发布页）](https://github.com/qingchuannaitang/litreader/releases/latest)，下载 `Litreader-<版本>-mac.zip`（如 `Litreader-1.0.5-mac.zip`），双击解压得到 `Litreader.app`。
+1. 打开 [Releases（发布页）](https://github.com/qingchuannaitang/litreader/releases/latest)，下载 `Litreader-<版本>-mac.zip`（如 `Litreader-1.1.0-mac.zip`），双击解压得到 `Litreader.app`。
 2. 把 `Litreader.app` 拖进「应用程序」（Applications）文件夹。如果里面已有旧版，先删掉旧的再拖入，否则会变成「Litreader 2.app」。
 3. 第一次双击时，macOS 会提示「无法验证开发者」或「Apple 无法检查其是否包含恶意软件」（本应用暂未做苹果签名与公证）。**点「完成」，不要点「移到废纸篓」**，然后用下面任一方法打开：
    - **方法一（系统设置）：** 打开「系统设置 → 隐私与安全性」，拉到最下面，看到「已阻止 Litreader」，点「仍要打开」，输入开机密码确认。
@@ -97,9 +99,9 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
   第一行删掉多出来的「Litreader 2」，第二行把应用复制进「应用程序」，第三行去掉下载隔离标记，免得打开时被拦。
 - **固定到程序坞（Dock）：** 打开 Litreader 后，右键程序坞里的图标，选「选项 → 在程序坞中保留」。
 
-## 普通用户安装（Windows）
+## 普通用户安装（Windows x64）
 
-1. 打开 [Releases（发布页）](https://github.com/qingchuannaitang/litreader/releases/latest)，下载 `Litreader-<版本>-win.zip`（如 `Litreader-1.0.5-win.zip`）。
+1. 打开 [Releases（发布页）](https://github.com/qingchuannaitang/litreader/releases/latest)，下载 `Litreader-<版本>-win.zip`（如 `Litreader-1.1.0-win.zip`）。
 2. 右键 →「全部解压缩」，把得到的 `Litreader` 文件夹放到一个**短路径、最好不含中文和空格**的位置，例如 `D:\Litreader`（路径太长时部分文件可能解压失败）。更新时先删掉旧的 `Litreader` 文件夹再放新的。
 3. 双击文件夹里的 `Litreader.exe`。本应用暂未做代码签名，第一次打开时 Windows 会弹出蓝色的「Windows 已保护你的电脑」（SmartScreen，智能屏幕筛选）：点 **「更多信息」→「仍要运行」**。之后不会再问。
 4. **第一次启动会自动生成配置文件** `%USERPROFILE%\litreader\config.local.toml`（如 `C:\Users\<你>\litreader\config.local.toml`），已有的文件绝不会被覆盖。接着在「基础设置」里：
@@ -125,7 +127,7 @@ litreader 是一个 macOS / Windows 桌面工具（GUI，图形界面）。你�
 ## 命令行安装（Install from source）
 
 ```bash
-cd ~ && unzip -o -q ~/Downloads/litreader-1.0.5.zip   # 或：git clone https://github.com/qingchuannaitang/litreader.git
+cd ~ && unzip -o -q ~/Downloads/litreader-1.1.0.zip   # 或：git clone https://github.com/qingchuannaitang/litreader.git
 cd ~/litreader
 python3 -m venv .venv
 ./.venv/bin/pip install -e ".[mac,gui]"
